@@ -9,11 +9,11 @@ def transcribe(audio_path: str, out_dir: str = "output", device: str = "cpu"):
     out.mkdir(parents=True, exist_ok=True)
     stem = Path(audio_path).stem
 
-    audio, _ = load_audio(audio_path, sr=sample_rate, mono=True)
-    transcriptor = PianoTranscription(device=device, checkpoint_path=None)
+    audio, _ = load_audio(audio_path, sr=sample_rate, mono=True)#loads audio file in expected format, 16,000 samples per second, stereo mixed to one channel. returns audio samples and sample rate
+    transcriptor = PianoTranscription(device=device, checkpoint_path=None)#librosa function that creates listening model
 
     midi_path = out / f"{stem}.raw.mid"
-    result = transcriptor.transcribe(audio, str(midi_path))
+    result = transcriptor.transcribe(audio, str(midi_path))#looks at a spectrogram of the audio, predicts notes,duration,timestamp, and strength. returns raw.mid file to path, and dict w/ est_note_events and est_pedal_events
 
     notes =[ Note(
         pitch = int(e["midi_note"]),

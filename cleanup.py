@@ -52,12 +52,12 @@ def track_beats(audio_path):
     tempo = float(np.atleast_1d(tempo)[0])#save tempo as float array
     return tempo, np.asarray(beat_times)#return tempo and beat times as an array
 
-def make_time_to_beat(beat_times):
+def make_time_to_beat(beat_times):#finds pulse of music
     beat_index = np.arrange(len(beat_times), dtype=float)
     first_gap = beat_times[1]-beat_times[0]
     last_gap = beat_times[-1]-beat_times[-2]
 
-    def time_to_beat(t):
+    def time_to_beat(t):#finds timing of notes in music. allows for tempo fluctuation!
         if t < beat_times[0]:
             return (t-beat_times[0]) / first_gap
         if t > beat_times[-1]:
