@@ -10,6 +10,14 @@ class Note:
     velocity: int #midi 0-127, volume
     hand: Optional[str] = None #"L" or "R"
 
+@dataclass
+class Event:
+    hand:str
+    pitches: list
+    start: float
+    duration: float
+    roll: bool = False
+
 def save_notes(notes, path, meta = None):
     data = {"meta": meta or {}, "notes": [asdict(n) for n in notes]}
     with open(path, "w") as f:
