@@ -2,6 +2,8 @@
 #Get tempo and bps
 #get time for when each note plays 
 
+#source .venv/bin/activate
+
 #get key
 #make midi file
 
