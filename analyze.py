@@ -54,6 +54,7 @@ def detect_chords(notes, chord_beats = 2):
 
     results = []
 
+
     for num in range(window_num):
         window_start = num * chord_beats
         window_end = window_start + chord_beats
@@ -72,9 +73,20 @@ def detect_chords(notes, chord_beats = 2):
             results.append(None)
         else:
             bass_pc = None if lowest == None else (lowest%12)
-            chord = match_chord(hist, bass_pc)
-            results.append(chord)
-            
+            root, quality = match_chord(hist, bass_pc)
+            name = NOTES[root] 
+
+            prev  = results[-1] if results else None
+            if prev and prev["name"] == name and prev["start"] + prev["duration"] == window_start:
+                prev["duration"] += chord_beats
+            else:
+                results.append({
+                    "start": window_start,
+                    "duration": chord_beats,
+                    "name": name,
+                    "root": root,
+                    "quality": quality,
+                    })
     return results
 
 
@@ -109,41 +121,3 @@ def match_chord(hist, bass_pc):
             if best is None or s>best[0]:
                 best = (s, root, quality)
     return best[1], best[2]
-
-
-if __name__ == "__main__":
-    from notes import Note
-
-    # --- helpers -------------------------------------------------------
-    def hist_of(*pitches, beats=2):
-        """Histogram with `beats` of weight on each pitch's pitch class."""
-        h = [0] * 12
-        for p in pitches:
-            h[p % 12] += beats
-        return h
-
-    # --- 1. score_chord ------------------------------------------------
-    h = hist_of(60, 64, 67)                                  # C, E, G
-    print("C major :", score_chord(h, 0, (0, 4, 7), 0))      # expect 7.5
-    print("A minor :", score_chord(h, 9, (0, 3, 7), 0))      # expect 2.8
-    print("C dom7  :", score_chord(h, 0, (0, 4, 7, 10), 0))  # expect 6.9
-
-    # --- 2. match_chord ------------------------------------------------
-    assert match_chord(hist_of(60, 64, 67), 0) == (0, "maj")     # C E G  -> C major
-    assert match_chord(hist_of(55, 59, 62), 7) == (7, "maj")     # G B D  -> G major
-    assert match_chord(hist_of(57, 60, 64), 9) == (9, "min")     # A C E  -> A minor
-    print("match_chord: OK")
-
-    # --- 3. detect_chords ----------------------------------------------
-    # beats 0-2: C E G | beats 2-4: rest | beats 4-8: G B D
-    notes = [
-        Note(60, 0.0, 2.0, 80), Note(64, 0.0, 2.0, 80), Note(67, 0.0, 2.0, 80),
-        Note(55, 4.0, 4.0, 80), Note(59, 4.0, 4.0, 80), Note(62, 4.0, 4.0, 80),
-    ]
-    result = detect_chords(notes, chord_beats=2)
-    print("detect_chords:", result)
-    # Stage 1 (raw, one entry per window), expect:
-    #   [(0, 'maj'), None, (7, 'maj'), (7, 'maj')]
-    # Final version (after fill + merge), expect something like:
-    #   [{'start': 0, 'duration': 4, 'name': 'C', ...},
-    #    {'start': 4, 'duration': 4, 'name': 'G', ...}]
