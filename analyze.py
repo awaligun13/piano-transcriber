@@ -27,7 +27,7 @@ def extract_melody(path):
     picks=[]
 
     for t in onsets:
-        sounding = [n for n in notes if n.start <= t < n.start + n.duration]
+        sounding = [n for n in notes if n.start <= t < (n.start + n.length)]
         top = max(sounding, key=lambda n: n.pitch)
 
         if top.start == t:
@@ -35,10 +35,10 @@ def extract_melody(path):
 
     melody = []
     for i,n in enumerate(picks):
-        duration = n.duration
+        duration = n.length
         if i+1 < len(picks):
             gap = picks[i+1].start - n.start
-            duration = min(n.duration, gap)
+            duration = min(n.length, gap)
         melody.append({"pitch": n.pitch, "start": n.start, "duration": duration})
 
     return melody
@@ -46,11 +46,36 @@ def extract_melody(path):
 #detect_chords -> [{"start": 0, "duration": 4, "name": "C", ...}, ...]
 def detect_chords(notes, chord_beats = 2):
 
-    windows = []
-    for w in range(notes):
+    total_beats = 0;
+    for note in notes:
+        total_beats = max(total_beats, note.start + note.length)
+        
+    window_num = math.ceil(total_beats/chord_beats)
 
-    for w in windows:
-        chord = match_chord(w)
+    results = []
+
+    for num in range(window_num):
+        window_start = num * chord_beats
+        window_end = window_start + chord_beats
+
+        hist = [0] * 12
+        lowest = None
+
+        for n in notes:
+            overlap = min(n.start + n.length, window_end) - max(n.start, window_start)
+            if not overlap <= 0: 
+                hist[n.pitch%12]+=overlap
+                if overlap >= 0.5 and (lowest is None or n.pitch < lowest):
+                    lowest = n.pitch
+
+        if sum(hist) == 0:
+            results.append(None)
+        else:
+            bass_pc = None if lowest == None else (lowest%12)
+            chord = match_chord(hist, bass_pc)
+            results.append(chord)
+            
+    return results
 
 
 
@@ -83,8 +108,42 @@ def match_chord(hist, bass_pc):
             s = score_chord(hist, root, intervals, bass_pc)
             if best is None or s>best[0]:
                 best = (s, root, quality)
+    return best[1], best[2]
 
-    
 
-            
-    
+if __name__ == "__main__":
+    from notes import Note
+
+    # --- helpers -------------------------------------------------------
+    def hist_of(*pitches, beats=2):
+        """Histogram with `beats` of weight on each pitch's pitch class."""
+        h = [0] * 12
+        for p in pitches:
+            h[p % 12] += beats
+        return h
+
+    # --- 1. score_chord ------------------------------------------------
+    h = hist_of(60, 64, 67)                                  # C, E, G
+    print("C major :", score_chord(h, 0, (0, 4, 7), 0))      # expect 7.5
+    print("A minor :", score_chord(h, 9, (0, 3, 7), 0))      # expect 2.8
+    print("C dom7  :", score_chord(h, 0, (0, 4, 7, 10), 0))  # expect 6.9
+
+    # --- 2. match_chord ------------------------------------------------
+    assert match_chord(hist_of(60, 64, 67), 0) == (0, "maj")     # C E G  -> C major
+    assert match_chord(hist_of(55, 59, 62), 7) == (7, "maj")     # G B D  -> G major
+    assert match_chord(hist_of(57, 60, 64), 9) == (9, "min")     # A C E  -> A minor
+    print("match_chord: OK")
+
+    # --- 3. detect_chords ----------------------------------------------
+    # beats 0-2: C E G | beats 2-4: rest | beats 4-8: G B D
+    notes = [
+        Note(60, 0.0, 2.0, 80), Note(64, 0.0, 2.0, 80), Note(67, 0.0, 2.0, 80),
+        Note(55, 4.0, 4.0, 80), Note(59, 4.0, 4.0, 80), Note(62, 4.0, 4.0, 80),
+    ]
+    result = detect_chords(notes, chord_beats=2)
+    print("detect_chords:", result)
+    # Stage 1 (raw, one entry per window), expect:
+    #   [(0, 'maj'), None, (7, 'maj'), (7, 'maj')]
+    # Final version (after fill + merge), expect something like:
+    #   [{'start': 0, 'duration': 4, 'name': 'C', ...},
+    #    {'start': 4, 'duration': 4, 'name': 'G', ...}]

@@ -18,7 +18,7 @@ export default function Transcribe(){
             </label>
               <div>
                <h3>Transcription Settings</h3>
-               <b>Select Piano Audio or not piano Audio</b>
+               <b>Select Piano Audio or Non-Piano Audio</b>
                 <div>
                   <h4>Piano Audio</h4> 
                   <label className = "switch">
@@ -34,6 +34,9 @@ export default function Transcribe(){
             </div>
             </div>
           <h1></h1>
+      </div>
+      <div className = "min-h-screen flex items-center justify-center bg-white px-6 py-16">
+    
       </div>
     </main>
   )
