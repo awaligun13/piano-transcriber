@@ -68,7 +68,7 @@ def detect_chords(notes, chord_beats = 2):
                     lowest = n.pitch
 
         if sum(hist) == 0:
-            results.append(None)
+            continue
         else:
             bass_pc = None if lowest == None else (lowest%12)
             root, quality = match_chord(hist, bass_pc)

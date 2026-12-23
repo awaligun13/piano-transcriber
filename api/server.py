@@ -45,7 +45,7 @@ def build_sheet(notes, accompaniment="chord", melody_type="easy", out="piano.mus
     write_piano_sheet(melody_line, accompaniment_notes, out)
 
     with open(out, encoding="utf-8") as f:
-        return f.read()
+        return f.read(), melody_line + accompaniment_notes
 
 
 @app.post("/generate")
@@ -66,12 +66,12 @@ def generate(
         with open(path, "wb") as f:
             f.write(audio.file.read())
 
-        notes, _ = transcribe(path)
+        notes, tempo = transcribe(path)
         if not notes:
             raise HTTPException(422, "No notes detected")
 
-        musicxml = build_sheet(
+        musicxml, played = build_sheet(
             notes, accompaniment, melodyType, os.path.join(tmp, "out.musicxml")
         )
 
-    return {"musicxml": musicxml}
+    return {"musicxml": musicxml, "notes": played, "bpm": tempo if tempo > 0 else 120}

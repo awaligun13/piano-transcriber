@@ -14,6 +14,10 @@ export default function Transcribe(){
 
   const [accompaniment, setAccompaniment] = useState(null)
 
+  const [playback, setPlayback] = useState(null)
+  const[playing, setPlaying] = useState(false)
+  const synthRef = useRef(null)
+
   const accompanimentOptions = [
   { value: "chord", label: "Chord" },
   { value: "chord_octave", label: "Chord + Octave" },
@@ -41,8 +45,10 @@ export default function Transcribe(){
       osmdRef.current = new OpenSheetMusicDisplay(sheetRef.current, {
         autoResize: true,
         drawTitle: false,
+        drawingParameters: "compacttight",
       });
     }
+    osmdRef.current.zoom = 0.7;
     await osmdRef.current.load(musicxml);
     osmdRef.current.render();
   }
@@ -72,12 +78,53 @@ export default function Transcribe(){
       if (!res.ok) throw new Error("Generation failed");
       const data = await res.json();
       setMusicxml(data.musicxml);
+      setPlayback({notes: data.notes, bpm: data.bpm})
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
       }
+
+    async function handlePlay(){
+      if (!playback)
+        return
+      const Tone = await import("tone")
+      await Tone.start()
+
+      const transport = Tone.getTransport()
+      transport.stop()
+      transport.cancel()
+      synthRef.current?.dispose()
+
+      const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+      synthRef.current = synth;
+
+      const secPerBeat = 60 / playback.bpm;
+      let end = 0;
+      for (const n of playback.notes) {
+        const start = n.start * secPerBeat;
+        const dur = n.duration * secPerBeat;
+        end = Math.max(end, start + dur);
+        transport.schedule((time) => {
+          synth.triggerAttackRelease(Tone.Frequency(n.pitch, "midi").toFrequency(), dur, time);
+          }, start);
+      }
+      transport.schedule(() => setPlaying(false), end + 0.1);
+
+      transport.start();
+      setPlaying(true);
+    }
+    async function handleStop(){
+      const Tone = await import("tone")
+      const transport = Tone.getTransport()
+      transport.stop()
+      transport.cancel()
+      synthRef.current?.releaseAll()
+      setPlaying(false)
+    }
+
+    
   return (
   <div className="flex flex-col md:flex-row w-full md:h-[calc(100vh-4rem)] bg-purple-50 text-purple-900">
 
@@ -192,6 +239,14 @@ export default function Transcribe(){
     </section>
 
     <section className="w-full md:w-1/2 md:h-full overflow-auto p-8 flex flex-col items-center">
+        {playback && (
+          <button
+            type="button"
+            onClick={playing ? handleStop : handlePlay}
+            className="mb-4 rounded-lg bg-purple-700 px-6 py-2 font-semibold text-white hover:bg-purple-800"
+            >{playing ? "Stop" : "Play"}
+          </button>
+        )}
         <div id="sheet_music" ref={sheetRef} className="h-full w-full overflow-auto bg-white rounded-lg shadow p-4" />
     </section>
   </div>
