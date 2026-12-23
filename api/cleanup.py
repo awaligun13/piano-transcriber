@@ -27,7 +27,7 @@ NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]#array 
 def filter_notes(notes): #returns cleaned list of notes
     cleaned = []#new array for cleaned notes
 
-    notes = [n for n in notes if n.duration >= MIN_DURATION and n.velocity >= MIN_VELOCITY]#get rid of all notes that arent within plausible ranges of velocity and duration
+    notes = [n for n in notes if n.length >= MIN_DURATION and n.velocity >= MIN_VELOCITY]#get rid of all notes that arent within plausible ranges of velocity and duration
     notes.sort(key=lambda n: (n.pitch, n.start))#sort 
 
     for n in notes:#iterate, get rid of duplicates and overlap
@@ -41,8 +41,8 @@ def filter_notes(notes): #returns cleaned list of notes
                 if n.velocity > prev.velocity:
                     cleaned[-1] = n
                 continue
-            if n.start < prev.start + prev.duration:#overlap
-                prev.duration = n.start - prev.start#end the previos before the current starts
+            if n.start < prev.start + prev.length:#overlap
+                prev.length = n.start - prev.start#end the previos before the current starts
         cleaned.append(n)
 
     cleaned.sort(key = lambda n: (n.start,n.pitch))
@@ -54,8 +54,10 @@ def track_beats(audio_path):
     tempo = float(np.atleast_1d(tempo)[0])#save tempo as float array
     return tempo, np.asarray(beat_times)#return tempo and beat times as an array
 
-def make_time_to_beat(beat_times):#finds pulse of music
-    beat_index = np.arrange(len(beat_times), dtype=float)
+def make_time_to_beat(beat_times,tempo):#finds pulse of music
+    if len(beat_times) < 2:
+        return lambda t: t * tempo / 60
+    beat_index = np.arange(len(beat_times), dtype=float)
     first_gap = beat_times[1]-beat_times[0]
     last_gap = beat_times[-1]-beat_times[-2]
 
@@ -72,7 +74,7 @@ def quantize(notes, time_to_beat):
     out = []
     for n in notes:
         s = time_to_beat(n.start)
-        e = time_to_beat(n.start + n.duration)
+        e = time_to_beat(n.start + n.length)
         qs = round(s / QUARTER) * QUARTER
         qe = round(e / QUARTER) * QUARTER
         if qe <= qs:
@@ -94,7 +96,7 @@ def assign_hands(notes):
 def detect_key(notes):
     hist = np.zeros(12)
     for n in notes:
-        hist[n.pitch % 12] += n.duration
+        hist[n.pitch % 12] += n.length
     best = (-2.0, None)
     for tonic in range(12):
         for profile, mode in ((MAJOR, "major"), (MINOR, "minor")):
@@ -111,7 +113,7 @@ def write_check_midi(notes, bpm, path):
     for n in notes:
         inst.notes.append(pretty_midi.Note(
             velocity=n.velocity, pitch=n.pitch,
-            start=n.start * spb, end=(n.start + n.duration) * spb))
+            start=n.start * spb, end=(n.start + n.length) * spb))
     pm.instruments.append(inst)
     pm.write(str(path))
 
@@ -126,7 +128,7 @@ def cleanup(raw_json, out_dir="output"):
     tempo, beat_times = track_beats(meta["audio"])
     print(f"Estimated tempo: {tempo:.1f} BPM, {len(beat_times)} beats tracked")
 
-    notes = quantize(notes, make_time_to_beat(beat_times))
+    notes = quantize(notes, make_time_to_beat(beat_times, tempo))
     notes = assign_hands(notes)
     key, confidence = detect_key(notes)
     print(f"Estimated key: {key} (correlation {confidence:.2f})")

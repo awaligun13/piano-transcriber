@@ -11,13 +11,11 @@ CHORD_TYPES = {
     "dom7": (0, 4, 7, 10),
 }
 
-def load_path(path):
-    notes, meta = load_notes(path)
-    return notes, meta
-
 def extract_melody(path):
+    notes, meta = load_notes(path)
+    return make_melody(notes)
 
-    notes, meta = load_path(path)
+def make_melody(notes):
 
     onsets = []#times where notes are played
     for n in notes: #ASSUMES NOTES ARE ALREADY SORTED!!!! ONLY PASS SORTED JSON
