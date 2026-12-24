@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+basic-pitch
+onnxruntime
+setuptools<81
+librosa
+numpy
+music21
+pretty_midi

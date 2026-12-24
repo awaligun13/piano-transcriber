@@ -47,6 +47,19 @@ def build_sheet(notes, accompaniment="chord", melody_type="easy", out="piano.mus
     with open(out, encoding="utf-8") as f:
         return f.read(), melody_line + accompaniment_notes
 
+def straight_sheet(notes, out):
+    def to_dict(n):
+        return {"pitch": n.pitch, "start": n.start, "duration": n.length}
+
+    right = [to_dict(n) for n in notes if n.hand == "R"]
+    left = [to_dict(n) for n in notes if n.hand == "L"]
+    write_piano_sheet(right, left, out)
+
+    with open(out, encoding="utf-8") as f:
+        return f.read(), right+left
+
+        
+
 
 @app.post("/generate")
 def generate(
@@ -70,8 +83,10 @@ def generate(
         if not notes:
             raise HTTPException(422, "No notes detected")
 
-        musicxml, played = build_sheet(
-            notes, accompaniment, melodyType, os.path.join(tmp, "out.musicxml")
-        )
+        out = os.path.join(tmp, "out.musicxml")
+        if audioType == "nonPiano":
+            musicxml, played = straight_sheet(notes, out)
+        else:
+            musicxml, played = build_sheet(notes, accompaniment, melodyType, out)
 
     return {"musicxml": musicxml, "notes": played, "bpm": tempo if tempo > 0 else 120}
