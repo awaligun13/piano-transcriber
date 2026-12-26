@@ -74,8 +74,7 @@ export default function Transcribe(){
       form.append("melodyType", melodyType)
     }
     try{
-      const res = await fetch("/api/generate", { method: "POST", body: form });
-      if (!res.ok) throw new Error("Generation failed");
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/generate`, {method: "POST",body: form,});      if (!res.ok) throw new Error("Generation failed");
       const data = await res.json();
       setMusicxml(data.musicxml);
       setPlayback({notes: data.notes, bpm: data.bpm})

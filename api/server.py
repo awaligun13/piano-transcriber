@@ -9,6 +9,14 @@ from arrange import (arpeggio, octave_arpeggio,octave_chord,octave_rollout,waltz
 from analyze import (detect_chords,make_melody)
 
 app = FastAPI()
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "https://your-site.vercel.app"],
+    allow_methods=["POST"],
+    allow_headers=["*"],
+)
 
 ACCOMPANIMENT = {
     "chord": play_chord,
@@ -57,8 +65,6 @@ def straight_sheet(notes, out):
 
     with open(out, encoding="utf-8") as f:
         return f.read(), right+left
-
-        
 
 
 @app.post("/generate")
