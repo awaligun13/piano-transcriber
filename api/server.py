@@ -42,7 +42,7 @@ def transcribe(path):
     return assign_hands(notes), tempo
 
 
-def build_sheet(notes, accompaniment="chord", melody_type="easy", out="piano.musicxml"):
+def build_sheet(notes, accompaniment="chord", melody_type="easy", out="piano.musicxml", title = ""):
     chords = detect_chords(notes)
     melody_line = make_melody(notes)
 
@@ -50,18 +50,18 @@ def build_sheet(notes, accompaniment="chord", melody_type="easy", out="piano.mus
         melody_line = right_complex(melody_line, chords)
 
     accompaniment_notes = ACCOMPANIMENT[accompaniment](chords)
-    write_piano_sheet(melody_line, accompaniment_notes, out)
+    write_piano_sheet(melody_line, accompaniment_notes, out, title=title.strip()[:80])
 
     with open(out, encoding="utf-8") as f:
         return f.read(), melody_line + accompaniment_notes
 
-def straight_sheet(notes, out):
+def straight_sheet(notes, out, title=""):
     def to_dict(n):
         return {"pitch": n.pitch, "start": n.start, "duration": n.length}
 
     right = [to_dict(n) for n in notes if n.hand == "R"]
     left = [to_dict(n) for n in notes if n.hand == "L"]
-    write_piano_sheet(right, left, out)
+    write_piano_sheet(right, left, out, title=title.strip()[:80])
 
     with open(out, encoding="utf-8") as f:
         return f.read(), right+left
@@ -73,6 +73,7 @@ def generate(
     audioType: str = Form("piano"),
     accompaniment: str = Form("chord"),
     melodyType: str = Form("easy"),
+    title: str = Form(""),
 ):
     if accompaniment not in ACCOMPANIMENT:
         raise HTTPException(400, "Unknown accompaniment")
@@ -85,17 +86,14 @@ def generate(
         with open(path, "wb") as f:
             f.write(audio.file.read())
 
-        notes, _ = transcribe(path)
+        notes, tempo = transcribe(path)
         if not notes:
             raise HTTPException(422, "No notes detected")
 
-        musicxml = build_sheet(
-            notes, accompaniment, melodyType, os.path.join(tmp, "out.musicxml")
-        )
         out = os.path.join(tmp, "out.musicxml")
         if audioType == "nonPiano":
-            musicxml, played = straight_sheet(notes, out)
+            musicxml, played = straight_sheet(notes, out, title)
         else:
-            musicxml, played = build_sheet(notes, accompaniment, melodyType, out)
+            musicxml, played = build_sheet(notes, accompaniment, melodyType, out, title)
 
-    return {"musicxml": musicxml}
+    return {"musicxml": musicxml, "notes": played, "bpm": tempo if tempo > 0 else 120}

@@ -11,6 +11,7 @@ export default function Transcribe(){
   const[audioType, setAudioType] = useState("piano")
   const isPiano = audioType === "piano"
   const[melodyType, setMelodyType] = useState(null)
+  const [title, setTitle] = useState("");
 
   const [accompaniment, setAccompaniment] = useState(null)
 
@@ -29,6 +30,10 @@ export default function Transcribe(){
   const[error, setError] = useState(null)
   const[musicxml, setMusicxml] = useState(null)
 
+  const [playback, setPlayback] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const synthRef = useRef(null); 
+
   useEffect(() => {
   if (!musicxml || !sheetRef.current) return;
   let cancelled = false;
@@ -40,9 +45,11 @@ export default function Transcribe(){
     if (!osmdRef.current) {
       osmdRef.current = new OpenSheetMusicDisplay(sheetRef.current, {
         autoResize: true,
-        drawTitle: false,
+        drawTitle: true,
+        drawingParameters: "compacttight",
       });
     }
+    osmdRef.current.zoom = 0.6;
     await osmdRef.current.load(musicxml);
     osmdRef.current.render();
   }
@@ -67,16 +74,57 @@ export default function Transcribe(){
       form.append("accompaniment", accompaniment)
       form.append("melodyType", melodyType)
     }
+    form.append("title", title)
     try{
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/generate`, {method: "POST",body: form,});      if (!res.ok) throw new Error("Generation failed");
+      const res = await fetch("/api/generate", { method: "POST", body: form });
       const data = await res.json();
       setMusicxml(data.musicxml);
+      setPlayback(data.notes ? { notes: data.notes, bpm: data.bpm ?? 120 } : null);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
       }
+
+    async function handlePlay(){
+      if (!playback)
+        return
+      const Tone = await import("tone")
+      await Tone.start()
+
+      const transport = Tone.getTransport()
+      transport.stop()
+      transport.cancel()
+      synthRef.current?.dispose()
+
+      const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+      synthRef.current = synth;
+
+      const secPerBeat = 60 / playback.bpm;
+      let end = 0;
+      for (const n of playback.notes) {
+        const start = n.start * secPerBeat;
+        const dur = n.duration * secPerBeat;
+        end = Math.max(end, start + dur);
+        transport.schedule((time) => {
+          synth.triggerAttackRelease(Tone.Frequency(n.pitch, "midi").toFrequency(), dur, time);
+          }, start);
+      }
+      transport.schedule(() => setPlaying(false), end + 0.1);
+
+      transport.start();
+      setPlaying(true);
+    }
+    async function handleStop(){
+      const Tone = await import("tone")
+      const transport = Tone.getTransport()
+      transport.stop()
+      transport.cancel()
+      synthRef.current?.releaseAll()
+      setPlaying(false)
+    }
+
   return (
   <div className="flex flex-col md:flex-row w-full md:h-[calc(100vh-4rem)] bg-purple-50 text-purple-900">
 
@@ -103,6 +151,17 @@ export default function Transcribe(){
         }
       />
       <span className="text-sm">{fileName}</span>
+      <label className="mt-8 flex flex-col items-center gap-2">
+        <span className="font-semibold">Name to be displayed at top of music</span>
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={80}
+          placeholder="My Song"
+          className="w-64 rounded-lg border border-purple-300 bg-white px-3 py-2 text-center"
+        />
+      </label>
     </div>
 
       <div className="flex flex-col items-center gap-3 mt-8">
@@ -191,7 +250,27 @@ export default function Transcribe(){
     </section>
 
     <section className="w-full md:w-1/2 md:h-full overflow-auto p-8 flex flex-col items-center">
-        <div id="sheet_music" ref={sheetRef} className="h-full w-full overflow-auto bg-white rounded-lg shadow p-4" />
+        {playback && (
+    <div className="mb-4 flex gap-3">
+      <button
+        type="button"
+        onClick={handlePlay}
+        disabled={playing}
+        className="rounded-lg bg-purple-700 px-6 py-2 font-semibold text-white hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Play
+      </button>
+      <button
+        type="button"
+        onClick={handleStop}
+        disabled={!playing}
+        className="rounded-lg border border-purple-300 bg-white px-6 py-2 font-semibold text-purple-900 hover:bg-purple-100 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Stop
+      </button>
+    </div>
+    )}
+    <div id="sheet_music" ref={sheetRef} className="w-full flex-1 min-h-0 overflow-auto bg-white rounded-lg shadow p-4" />
     </section>
   </div>
   )

@@ -1,5 +1,5 @@
 #accompaniament and melody presets
-from music21 import chord, clef, layout, note, stream
+from music21 import chord, clef, layout, note, stream, metadata
 
 CHORD_TYPES = {
     "maj": (0, 4, 7),
@@ -32,7 +32,7 @@ def make_staff(notes, staff_clef, end):
     staff.makeRests(refStreamOrTimeRange=[0,end], fillGaps = True, inPlace = True)
     return staff
 
-def write_piano_sheet(melody, accompaniment, out="piano.musicxml"):
+def write_piano_sheet(melody, accompaniment, out="piano.musicxml", title = None):
     """Each input: [{"pitch": midi, "start": beats, "duration": beats}, ...]"""
     end = max((snap(n["start"]) + max(snap(n["duration"]), 0.25)
                for n in melody + accompaniment), default=4)
@@ -42,6 +42,8 @@ def write_piano_sheet(melody, accompaniment, out="piano.musicxml"):
     brace = layout.StaffGroup([treble, bass], symbol="brace", barTogether=True)
 
     score = stream.Score()
+    score.metadata = metadata.Metadata()
+    score.metadata.title = title or "Untitled"
     for element in (treble, bass, brace):
         score.insert(0, element)
     score.write("musicxml", fp=out)
