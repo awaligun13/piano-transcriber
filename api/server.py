@@ -85,14 +85,17 @@ def generate(
         with open(path, "wb") as f:
             f.write(audio.file.read())
 
-        notes, tempo = transcribe(path)
+        notes, _ = transcribe(path)
         if not notes:
             raise HTTPException(422, "No notes detected")
 
+        musicxml = build_sheet(
+            notes, accompaniment, melodyType, os.path.join(tmp, "out.musicxml")
+        )
         out = os.path.join(tmp, "out.musicxml")
         if audioType == "nonPiano":
             musicxml, played = straight_sheet(notes, out)
         else:
             musicxml, played = build_sheet(notes, accompaniment, melodyType, out)
 
-    return {"musicxml": musicxml, "notes": played, "bpm": tempo if tempo > 0 else 120}
+    return {"musicxml": musicxml}
