@@ -11,7 +11,7 @@ export default function Transcribe(){
   const[audioType, setAudioType] = useState("piano")
   const isPiano = audioType === "piano"
   const[melodyType, setMelodyType] = useState(null)
-  const [title, setTitle] = useState("");
+  const [title, setSheetTitle] = useState("");
 
   const [accompaniment, setAccompaniment] = useState(null)
 
@@ -32,7 +32,10 @@ export default function Transcribe(){
 
   const [playback, setPlayback] = useState(null);
   const [playing, setPlaying] = useState(false);
-  const synthRef = useRef(null); 
+
+  const ctxRef = useRef(null);
+  const instrumentRef = useRef(null);
+  const timerRef = useRef(null);
 
   useEffect(() => {
   if (!musicxml || !sheetRef.current) return;
@@ -79,6 +82,7 @@ export default function Transcribe(){
       const res = await fetch("/api/generate", { method: "POST", body: form });
       const data = await res.json();
       setMusicxml(data.musicxml);
+      setSheetTitle(title);
       setPlayback(data.notes ? { notes: data.notes, bpm: data.bpm ?? 120 } : null);
     } catch (err) {
       setError(err.message);
@@ -87,44 +91,63 @@ export default function Transcribe(){
     }
       }
 
+  async function getInstrument() {
+    if (instrumentRef.current) return instrumentRef.current;
+      const mod = await import("soundfont-player");
+      const Soundfont = mod.default ?? mod;
+    if (!ctxRef.current) ctxRef.current = new AudioContext();
+    instrumentRef.current = await Soundfont.instrument(
+    ctxRef.current,
+    "acoustic_grand_piano"
+    );
+    return instrumentRef.current;
+  }
+
     async function handlePlay(){
       if (!playback)
         return
-      const Tone = await import("tone")
-      await Tone.start()
+      const instrument = await getInstrument()
+      const ctx = ctxRef.current
+      await ctx.resume()
 
-      const transport = Tone.getTransport()
-      transport.stop()
-      transport.cancel()
-      synthRef.current?.dispose()
+      instrument.stop()
+      clearTimeout(timerRef.current)
 
-      const synth = new Tone.PolySynth(Tone.Synth).toDestination();
-      synthRef.current = synth;
-
+      const startAt = ctx.currentTime + 0.1;
       const secPerBeat = 60 / playback.bpm;
       let end = 0;
       for (const n of playback.notes) {
         const start = n.start * secPerBeat;
         const dur = n.duration * secPerBeat;
         end = Math.max(end, start + dur);
-        transport.schedule((time) => {
-          synth.triggerAttackRelease(Tone.Frequency(n.pitch, "midi").toFrequency(), dur, time);
-          }, start);
+        instrument.play(n.pitch, startAt + start, { duration: dur });
       }
-      transport.schedule(() => setPlaying(false), end + 0.1);
 
-      transport.start();
       setPlaying(true);
+      timerRef.current = setTimeout(() => setPlaying(false), (end + 1.5) * 1000);
     }
     async function handleStop(){
-      const Tone = await import("tone")
-      const transport = Tone.getTransport()
-      transport.stop()
-      transport.cancel()
-      synthRef.current?.releaseAll()
-      setPlaying(false)
+      instrumentRef.current?.stop();
+      clearTimeout(timerRef.current);
+      setPlaying(false);
     }
 
+    function saveFile(info, filename){
+      const url = URL.createObjectURL(info)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+    }
+    function fileBase(){
+    const cleaned = title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-");
+    return cleaned || "sheet-music";
+    }
+    function downloadMusicXml() {
+      saveFile(new Blob([musicxml], { type: "application/xml" }), `${fileBase()}.musicxml`);   
+    }
+    
   return (
   <div className="flex flex-col md:flex-row w-full md:h-[calc(100vh-4rem)] bg-purple-50 text-purple-900">
 
@@ -156,7 +179,7 @@ export default function Transcribe(){
         <input
           type="text"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => setSheetTitle(e.target.value)}
           maxLength={80}
           placeholder="My Song"
           className="w-64 rounded-lg border border-purple-300 bg-white px-3 py-2 text-center"
@@ -250,9 +273,9 @@ export default function Transcribe(){
     </section>
 
     <section className="w-full md:w-1/2 md:h-full overflow-auto p-8 flex flex-col items-center">
-        {playback && (
-    <div className="mb-4 flex gap-3">
-      <button
+      {playback && (
+        <div className="mb-4 flex gap-3">
+        <button
         type="button"
         onClick={handlePlay}
         disabled={playing}
@@ -268,9 +291,18 @@ export default function Transcribe(){
       >
         Stop
       </button>
-    </div>
-    )}
-    <div id="sheet_music" ref={sheetRef} className="w-full flex-1 min-h-0 overflow-auto bg-white rounded-lg shadow p-4" />
+      <div className="mb-4 flex gap-3">
+        <button
+        type="button"
+        onClick={downloadMusicXml}
+        className="rounded-lg border border-purple-300 bg-white px-4 py-2 text-sm font-semibold text-purple-900 hover:bg-purple-100"
+        >
+       Download MusicXML
+      </button>
+      </div>
+      </div>
+      )}
+      <div id="sheet_music" ref={sheetRef} className="w-full flex-1 min-h-0 overflow-auto bg-white rounded-lg shadow p-4" />
     </section>
   </div>
   )
